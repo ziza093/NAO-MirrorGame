@@ -1,1 +1,11 @@
-[![Review Assignment Due Date](https://classroom.github.com/assets/deadline-readme-button-22041afd0340ce965d47ae6ef1cefeee28c7c493a6346c4f15d667ab976d596c.svg)](https://classroom.github.com/a/BzgEFjMi)
+Project title: Mirror Game with NAO
+
+
+| Nr.  | Autor(i) \n/ An | Titlul articolului \n/ proiectului | Aplicatie / Domeniu | Tehnologii utilizate | Metodologie / Abordare | Rezultate | Limitari | Comentarii suplimentare |
+| :--- | :---: | | :---: | | :---: | | :---: | | :---: | | :---: | | :---: | | :---: |
+| 1  | bla bla  | | bla bla  | | bla bla  | | bla bla  | | bla bla  | | bla bla  | | bla bla  | | bla bla  |
+| 2  | bla bla  | | bla bla  | | bla bla  | | bla bla  | | bla bla  | | bla bla  | | bla bla  | | bla bla  |
+| 3  | bla bla  | | bla bla  | | bla bla  | | bla bla  | | bla bla  | | bla bla  | | bla bla  | | bla bla  |
+| 4  | bla bla  | | bla bla  | | bla bla  | | bla bla  | | bla bla  | | bla bla  | | bla bla  | | bla bla  |
+| 5  | bla bla  | | bla bla  | | bla bla  | | bla bla  | | bla bla  | | bla bla  | | bla bla  | | bla bla  |
+
