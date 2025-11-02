@@ -13,6 +13,6 @@ Project title: Mirror Game with NAO
 #------LINKS------\
 [1](https://arxiv.org/pdf/2002.03735)\
 [2](https://www.diva-portal.org/smash/get/diva2:1524432/FULLTEXT01.pdf)\
-[3](https://ieeexplore.ieee.org/abstract/document/10761905)
-[4](https://ieeexplore.ieee.org/stamp/stamp.jsp?tp=&arnumber=9536669)
+[3](https://ieeexplore.ieee.org/abstract/document/10761905)\
+[4](https://ieeexplore.ieee.org/stamp/stamp.jsp?tp=&arnumber=9536669)\
 [5](https://ieeexplore.ieee.org/stamp/stamp.jsp?tp=&arnumber=9725638)
