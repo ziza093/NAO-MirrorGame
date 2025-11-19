@@ -10,7 +10,7 @@ Project title: Mirror Game with NAO
 | 5 | Ayushi Sharma, Jyotsna Pathak, Muskan Prakash, J N Singh / 17-18 December 2021 | OpenCV Computer Vision with Python | Object detection | OpenCV | The unit in motion will be recognized and then encircled as a rectangle | The algorithm is fast, has the capacity to manage the object when being tracked and creates a rectangular outline | To decide the correct position of the sliding windows, recognizing the threshold for overlapping detection, collecting combined window dimensions for avoiding overlapping detections | The paper has covered topics ranging from how artificial intelligence and machine learning algorithms help in object detection to how OpenCV is such a useful tool for beginners who wish to learn how real time object identification and tracking can be done  |
 
 
-#------LINKS------\
+# ------LINKS------ 
 [1](https://arxiv.org/pdf/2002.03735)\
 [2](https://www.diva-portal.org/smash/get/diva2:1524432/FULLTEXT01.pdf)\
 [3](https://ieeexplore.ieee.org/abstract/document/10761905)\
