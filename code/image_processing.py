@@ -98,12 +98,22 @@ def extact_coordonates(frame, pose_results):
                 cv2.LINE_4)
 
 
-
-
 #mathod to test the code on my laptops camera
-def camera_capture():
+def camera_capture(camera_input):
 
-    camera = None
+    if camera_input != "NAO" and camera_input != "laptop":
+        raise Exception("Wrong camera_input")
+
+    if(camera_input == "NAO"):
+        #Setup Server and Client
+        srv = setup_server(HOST, PORT)
+        print("Waiting for a client to connect...")
+        conn, addr = srv.accept()
+        print(f"Connected by {addr}")
+    
+    elif camera_input == "laptop":
+        camera = None
+
     pose_landmarker = None
     hand_landmarker = None
 
@@ -149,7 +159,15 @@ def camera_capture():
         pose_landmarker = PoseLandmarker.create_from_options(pose_options)
 
         while True:
-            ret, frame = camera.read()
+
+            if camera_input == "NAO":
+                # A. Receive Frame
+                frame = receive_frame(conn)
+                if frame is None:
+                    print("Client disconnected or frame error.")
+                    break
+            elif camera_input == "laptop":
+                ret, frame = camera.read()
 
             #RGB image for mediapipe (numpy array)
             image_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
@@ -178,9 +196,15 @@ def camera_capture():
             #press 'q' to quit
             if(cv2.waitKey(10) & 0xFF == ord("q")):
                 break 
+
     except Exception as e:
         print(e)
     finally:
+         #cleanup
+        if conn:
+            conn.close()
+        if srv:
+            srv.close()
         if pose_landmarker:
             pose_landmarker.close()
         if hand_landmarker:
@@ -241,76 +265,10 @@ def receive_frame(conn):
         print("Failed to decode frame.")
         
     return frame
-
-def nao_capture():
-    
-     # --- 2. Setup Server and Client ---
-    srv = setup_server(HOST, PORT)
-    print("Waiting for a client to connect...")
-    conn, addr = srv.accept()
-    print(f"Connected by {addr}")
-
-    #initialisations for mediapipe pose
-    BaseOptions = mp.tasks.BaseOptions
-    PoseLandmarker = mp.tasks.vision.PoseLandmarker
-    PoseLandmarkerOptions = mp.tasks.vision.PoseLandmarkerOptions
-    VisionRunningMode = mp.tasks.vision.RunningMode
-
-    #options for the pose detection
-    options = PoseLandmarkerOptions(
-        base_options=BaseOptions(model_asset_path=POSE_MODEL_PATH),
-        running_mode=VisionRunningMode.IMAGE,
-        min_pose_detection_confidence = 0.5,
-        min_pose_presence_confidence = 0.5,
-        min_tracking_confidence = 0.5,
-        output_segmentation_masks = True,
-        #results_callback = ? //Only for LiveStream mode
-        )
-
-    try:
-        with PoseLandmarker.create_from_options(options) as landmarker:
-
-          while True:
-              # A. Receive Frame
-              frame = receive_frame(conn)
-              if frame is None:
-                  print("Client disconnected or frame error.")
-                  break # Exit the loop
-
-              #RGB image for mediapipe (numpy array)
-              image_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-
-              #dediapipe Image
-              mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=image_rgb)
-
-              #detection
-              pose_landmarker_result = landmarker.detect(mp_image)
-
-              #visualize
-              annotated_image_rgb = draw_landmarks_on_image(image_rgb, pose_landmarker_result)
-                  
-              #xonvert back to BGR for OpenCV display
-              annotated_image_bgr = cv2.cvtColor(annotated_image_rgb, cv2.COLOR_RGB2BGR)
-                  
-              #display images
-              cv2.imshow("NAO-Video", annotated_image_bgr)
-
-
-              # F. Check for Quit
-              if cv2.waitKey(10) & 0xFF == ord("q"):
-                  print("'q' pressed, shutting down.")
-                  break
-                
-    finally:
-        # --- 4. Cleanup ---
-        print("Closing all connections and windows...")
-        conn.close()
-        srv.close()
-        cv2.destroyAllWindows()
+       
 
 def main():
-    camera_capture()
-    # nao_capture()
+    camera_capture("laptop")
         
 
 
