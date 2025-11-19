@@ -8,13 +8,14 @@ from mediapipe.tasks.python import vision
 from mediapipe import solutions
 from mediapipe.framework.formats import landmark_pb2
 
-MODEL_PATH = '/Users/ziza/University/Sem1/PI-P_utils/nao-docker-bridge/pose_landmarker_heavy.task'
+HAND_MODEL_PATH = '/Users/ziza/University/Sem1/PI-P_utils/nao-docker-bridge/hand_landmarker.task'
+POSE_MODEL_PATH = '/Users/ziza/University/Sem1/PI-P_utils/nao-docker-bridge/pose_landmarker_heavy.task'
 HOST = "0.0.0.0"
 PORT = 5001
 
 
 #From google's official code snippet
-def draw_landmarks_on_image(rgb_image, detection_result):
+def draw_pose_landmarks_on_image(rgb_image, detection_result):
     pose_landmarks_list = detection_result.pose_landmarks
     annotated_image = np.copy(rgb_image)
 
@@ -34,6 +35,49 @@ def draw_landmarks_on_image(rgb_image, detection_result):
             solutions.pose.POSE_CONNECTIONS,
             solutions.drawing_styles.get_default_pose_landmarks_style())
             
+    return annotated_image
+
+
+def draw_hand_landmarks_on_image(rgb_image, detection_result):
+    
+    MARGIN = 10  # pixels
+    FONT_SIZE = 1
+    FONT_THICKNESS = 1
+    HANDEDNESS_TEXT_COLOR = (88, 205, 54) # vibrant green
+
+    hand_landmarks_list = detection_result.hand_landmarks
+    handedness_list = detection_result.handedness
+    annotated_image = np.copy(rgb_image)
+
+    # Loop through the detected hands to visualize.
+    for idx in range(len(hand_landmarks_list)):
+        hand_landmarks = hand_landmarks_list[idx]
+        handedness = handedness_list[idx]
+
+        # Draw the hand landmarks.
+        hand_landmarks_proto = landmark_pb2.NormalizedLandmarkList()
+        hand_landmarks_proto.landmark.extend([
+        landmark_pb2.NormalizedLandmark(x=landmark.x, y=landmark.y, z=landmark.z) for landmark in hand_landmarks
+        ])
+        solutions.drawing_utils.draw_landmarks(
+        annotated_image,
+        hand_landmarks_proto,
+        solutions.hands.HAND_CONNECTIONS,
+        solutions.drawing_styles.get_default_hand_landmarks_style(),
+        solutions.drawing_styles.get_default_hand_connections_style())
+
+        # Get the top left corner of the detected hand's bounding box.
+        height, width, _ = annotated_image.shape
+        x_coordinates = [landmark.x for landmark in hand_landmarks]
+        y_coordinates = [landmark.y for landmark in hand_landmarks]
+        text_x = int(min(x_coordinates) * width)
+        text_y = int(min(y_coordinates) * height) - MARGIN
+
+        # Draw handedness (left or right hand) on the image.
+        cv2.putText(annotated_image, f"{handedness[0].category_name}",
+                    (text_x, text_y), cv2.FONT_HERSHEY_DUPLEX,
+                    FONT_SIZE, HANDEDNESS_TEXT_COLOR, FONT_THICKNESS, cv2.LINE_AA)
+
     return annotated_image
 
 
@@ -58,63 +102,92 @@ def extact_coordonates(frame, pose_results):
 
 #mathod to test the code on my laptops camera
 def camera_capture():
+
+    camera = None
+    pose_landmarker = None
+    hand_landmarker = None
+
     try:
         #use the laptops webcam
         camera = cv2.VideoCapture(0)
 
         #initialisations for mediapipe pose
-        BaseOptions = mp.tasks.BaseOptions
+        PoseBaseOptions = mp.tasks.BaseOptions
         PoseLandmarker = mp.tasks.vision.PoseLandmarker
         PoseLandmarkerOptions = mp.tasks.vision.PoseLandmarkerOptions
-        VisionRunningMode = mp.tasks.vision.RunningMode
+        PoseVisionRunningMode = mp.tasks.vision.RunningMode
 
+        #initialisations for mediapipe hand
+        HandBaseOptions = mp.tasks.BaseOptions
+        HandLandmarker = mp.tasks.vision.HandLandmarker
+        HandLandmarkerOptions = mp.tasks.vision.HandLandmarkerOptions
+        HandVisionRunningMode = mp.tasks.vision.RunningMode
+
+        # Create a hand landmarker instance with the image mode:
+        hand_options = HandLandmarkerOptions(
+            base_options=HandBaseOptions(model_asset_path=HAND_MODEL_PATH),
+            running_mode=HandVisionRunningMode.IMAGE,
+            num_hands=2,
+            min_hand_detection_confidence=0.5,
+            min_hand_presence_confidence=0.5,
+            min_tracking_confidence=0.5
+            )
+      
         #options for the pose detection
-        options = PoseLandmarkerOptions(
-            base_options=BaseOptions(model_asset_path=MODEL_PATH),
-            running_mode=VisionRunningMode.IMAGE,
+        pose_options = PoseLandmarkerOptions(
+            base_options=PoseBaseOptions(model_asset_path=POSE_MODEL_PATH),
+            running_mode=PoseVisionRunningMode.IMAGE,
             min_pose_detection_confidence = 0.5,
             min_pose_presence_confidence = 0.5,
             min_tracking_confidence = 0.5,
             output_segmentation_masks = True,
             #results_callback = ? //Only for LiveStream mode
             )
+      
+       
+        hand_landmarker = HandLandmarker.create_from_options(hand_options)
+        pose_landmarker = PoseLandmarker.create_from_options(pose_options)
+
+        while True:
+            ret, frame = camera.read()
+
+            #RGB image for mediapipe (numpy array)
+            image_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+
+            #dediapipe Image
+            mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=image_rgb)
+
+            #pose detection
+            pose_landmarker_result = pose_landmarker.detect(mp_image)
+            hand_landmarker_result = hand_landmarker.detect(mp_image)
+
+            #visualize
+            annotated_image_rgb = draw_pose_landmarks_on_image(image_rgb, pose_landmarker_result)
+            annotated_image_rgb = draw_hand_landmarks_on_image(annotated_image_rgb, hand_landmarker_result)
+
+            #xonvert back to BGR for OpenCV display
+            annotated_image_bgr = cv2.cvtColor(annotated_image_rgb, cv2.COLOR_RGB2BGR)
+            
+            #exract the coordonates of different boody parts
+            #extact_coordonates(annotated_image_bgr, pose_landmarker_result)
+
+            #display images
+            cv2.imshow("Video", annotated_image_bgr)
 
 
-        with PoseLandmarker.create_from_options(options) as landmarker:
-
-            while True:
-                ret, frame = camera.read()
-
-                #RGB image for mediapipe (numpy array)
-                image_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-
-                #dediapipe Image
-                mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=image_rgb)
-
-                #detection
-                pose_landmarker_result = landmarker.detect(mp_image)
-
-                #visualize
-                annotated_image_rgb = draw_landmarks_on_image(image_rgb, pose_landmarker_result)
-                
-                #xonvert back to BGR for OpenCV display
-                annotated_image_bgr = cv2.cvtColor(annotated_image_rgb, cv2.COLOR_RGB2BGR)
-                
-                #exract the coordonates of different boody parts
-                extact_coordonates(annotated_image_bgr, pose_landmarker_result)
-
-                #display images
-                cv2.imshow("Video", annotated_image_bgr)
-
-
-                #press 'q' to quit
-                if(cv2.waitKey(10) & 0xFF == ord("q")):
-                    break 
-
+            #press 'q' to quit
+            if(cv2.waitKey(10) & 0xFF == ord("q")):
+                break 
     except Exception as e:
         print(e)
     finally:
-        camera.release()
+        if pose_landmarker:
+            pose_landmarker.close()
+        if hand_landmarker:
+            hand_landmarker.close()
+        if camera:
+            camera.release()
+
         cv2.destroyAllWindows()
 
 
@@ -185,7 +258,7 @@ def nao_capture():
 
     #options for the pose detection
     options = PoseLandmarkerOptions(
-        base_options=BaseOptions(model_asset_path=MODEL_PATH),
+        base_options=BaseOptions(model_asset_path=POSE_MODEL_PATH),
         running_mode=VisionRunningMode.IMAGE,
         min_pose_detection_confidence = 0.5,
         min_pose_presence_confidence = 0.5,
