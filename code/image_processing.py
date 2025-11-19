@@ -101,6 +101,11 @@ def extact_coordonates(frame, pose_results):
 #mathod to test the code on my laptops camera
 def camera_capture(camera_input):
 
+    conn = None
+    srv = None
+    pose_landmarker = None
+    hand_landmarker = None
+
     if camera_input != "NAO" and camera_input != "laptop":
         raise Exception("Wrong camera_input")
 
@@ -113,10 +118,7 @@ def camera_capture(camera_input):
     
     elif camera_input == "laptop":
         camera = None
-
-    pose_landmarker = None
-    hand_landmarker = None
-
+    
     try:
         #use the laptops webcam
         camera = cv2.VideoCapture(0)

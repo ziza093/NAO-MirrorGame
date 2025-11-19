@@ -66,8 +66,13 @@ def main():
             arr = get_image_array(img)
             if arr is None:
                 continue
+
+            #Convert the image from NAO's RGB format to OpenCV's BGR format
+            arr_bgr = cv2.cvtColor(arr, cv2.COLOR_RGB2BGR)
+            
             # encode as JPEG
-            ret, jpg = cv2.imencode(".jpg", arr)
+            ret, jpg = cv2.imencode(".jpg", arr_bgr)
+
 
             if not ret:
                 continue
