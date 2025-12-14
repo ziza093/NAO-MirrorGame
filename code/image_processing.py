@@ -7,11 +7,107 @@ from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 from mediapipe import solutions
 from mediapipe.framework.formats import landmark_pb2
+import math
+from collections import deque
 
-HAND_MODEL_PATH = '/Users/ziza/University/Sem1/PI-P_utils/nao-docker-bridge/hand_landmarker.task'
-POSE_MODEL_PATH = '/Users/ziza/University/Sem1/PI-P_utils/nao-docker-bridge/pose_landmarker_heavy.task'
+# HAND_MODEL_PATH = '/Users/ziza/University/Sem1/PI-P_utils/nao-docker-bridge/hand_landmarker.task'
+# POSE_MODEL_PATH = '/Users/ziza/University/Sem1/PI-P_utils/nao-docker-bridge/pose_landmarker_heavy.task'
+HAND_MODEL_PATH = r"C:\Users\Felicia\Downloads\hand_landmarker.task"
+POSE_MODEL_PATH = r"C:\Users\Felicia\Downloads\pose_landmarker_heavy.task"
+
+WRIST_HISTORY = deque(maxlen=10)
+LAST_GESTURE = None
+
+
 HOST = "0.0.0.0"
 PORT = 5001
+
+
+def distance_2d(a, b):
+    return math.sqrt((a.x - b.x)**2 + (a.y - b.y)**2)
+
+
+def is_fist_closed(hand_landmarks):
+
+    wrist = hand_landmarks[0]
+
+    fingertip_ids = [4, 8, 12, 16, 20]  # varful degetelor
+
+    distances = []
+    for tip_id in fingertip_ids:
+        distances.append(distance_2d(hand_landmarks[tip_id], wrist))
+
+    avg_distance = sum(distances) / len(distances)
+
+    # prag empiric
+    return avg_distance < 0.12
+
+
+def recognize_gestures(frame, pose_result, hand_result):
+    global LAST_GESTURE
+    gesture = None
+
+
+    # hello
+
+    if hand_result.hand_landmarks:
+        hand = hand_result.hand_landmarks[0]
+        wrist = hand[0]
+
+        WRIST_HISTORY.append(wrist.x)
+
+        print(f"Wrist closed: {is_fist_closed(hand)}")
+
+        if len(WRIST_HISTORY) == WRIST_HISTORY.maxlen:
+            movement = max(WRIST_HISTORY) - min(WRIST_HISTORY)
+            if movement > 0.15 and is_fist_closed(hand):
+                gesture = "hello"
+
+    # power - flexare de brat 
+
+    if pose_result.pose_landmarks and hand_result.hand_landmarks:
+        lm = pose_result.pose_landmarks[0]
+
+        shoulder = lm[solutions.pose.PoseLandmark.RIGHT_SHOULDER]
+        elbow    = lm[solutions.pose.PoseLandmark.RIGHT_ELBOW]
+        wrist_p  = lm[solutions.pose.PoseLandmark.RIGHT_WRIST]
+
+        # flexare brat
+        forearm_len = distance_2d(elbow, wrist_p)
+        arm_len     = distance_2d(shoulder, wrist_p)
+        is_flexed = arm_len < forearm_len * 1.3
+
+        # mana ridicata
+        is_raised = wrist_p.y < shoulder.y
+
+        # pumn strans
+        hand = hand_result.hand_landmarks[0]
+        fist_closed = is_fist_closed(hand)
+
+        if is_flexed and is_raised and fist_closed:
+            gesture = "power"
+
+    
+
+    # afisare
+    if gesture:
+        # afisare pe ecran
+        cv2.putText(
+            frame,
+            f"Gesture: {gesture}",
+            (50, 100),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            1.2,
+            (0, 0, 255),
+            3
+        )
+
+        # afisare în terminal 
+        if gesture != LAST_GESTURE:
+            print(f"[GESTURE DETECTED] -> {gesture}")
+            LAST_GESTURE = gesture
+
+
 
 
 #From google's official code snippet
@@ -74,9 +170,9 @@ def draw_hand_landmarks_on_image(rgb_image, detection_result):
         text_y = int(min(y_coordinates) * height) - MARGIN
 
         # Draw handedness (left or right hand) on the image.
-        cv2.putText(annotated_image, f"{handedness[0].category_name}",
-                    (text_x, text_y), cv2.FONT_HERSHEY_DUPLEX,
-                    FONT_SIZE, HANDEDNESS_TEXT_COLOR, FONT_THICKNESS, cv2.LINE_AA)
+        # cv2.putText(annotated_image, f"{handedness[0].category_name}",
+                    # (text_x, text_y), cv2.FONT_HERSHEY_DUPLEX,
+                    # FONT_SIZE, HANDEDNESS_TEXT_COLOR, FONT_THICKNESS, cv2.LINE_AA)
 
     return annotated_image
 
@@ -98,7 +194,7 @@ def extact_coordonates(frame, pose_results):
                 cv2.LINE_4)
 
 
-#mathod to test the code on my laptops camera
+#method to test the code on my laptops camera
 def camera_capture(camera_input):
 
     conn = None
@@ -191,6 +287,9 @@ def camera_capture(camera_input):
             #exract the coordonates of different boody parts
             #extact_coordonates(annotated_image_bgr, pose_landmarker_result)
 
+            recognize_gestures(annotated_image_bgr,pose_landmarker_result,hand_landmarker_result)
+
+
             #display images
             cv2.imshow("Video", annotated_image_bgr)
 
@@ -276,8 +375,3 @@ def main():
 
 if __name__ == '__main__':
     main()
-
-
-
-
- 
