@@ -9,104 +9,165 @@ from mediapipe import solutions
 from mediapipe.framework.formats import landmark_pb2
 import math
 from collections import deque
+import time
+import requests  # FOR SENDING COMMANDS
+import threading # FOR NON-BLOCKING REQUESTS
 
-# HAND_MODEL_PATH = '/Users/ziza/University/Sem1/PI-P_utils/nao-docker-bridge/hand_landmarker.task'
-# POSE_MODEL_PATH = '/Users/ziza/University/Sem1/PI-P_utils/nao-docker-bridge/pose_landmarker_heavy.task'
-HAND_MODEL_PATH = r"C:\Users\Felicia\Downloads\hand_landmarker.task"
-POSE_MODEL_PATH = r"C:\Users\Felicia\Downloads\pose_landmarker_heavy.task"
-
-WRIST_HISTORY = deque(maxlen=10)
-LAST_GESTURE = None
-
+HAND_MODEL_PATH = '/Users/ziza/University/Sem1/PI-P_utils/nao-docker-bridge/hand_landmarker.task'
+POSE_MODEL_PATH = '/Users/ziza/University/Sem1/PI-P_utils/nao-docker-bridge/pose_landmarker_heavy.task'
+#HAND_MODEL_PATH = r"C:\Users\Felicia\Downloads\hand_landmarker.task"
+#POSE_MODEL_PATH = r"C:\Users\Felicia\Downloads\pose_landmarker_heavy.task"
 
 HOST = "0.0.0.0"
 PORT = 5001
 
+NAO_BRIDGE_URL = "http://127.0.0.1:5050/movement"
+
+WRIST_HISTORY = deque(maxlen=15)
+LAST_POSE_TIME = 0
+LAST_GESTURE = None
+
+
+DISPLAY_TEXT = ""      
+DISPLAY_EXPIRY_TIME = 0 
+
+def send_pose_command(pose_name):
+    """
+    Sends the pose name to the Flask server in a separate thread.
+    """
+    def _send():
+        try:
+            payload = {"pose": pose_name}
+            print(f"--> Sending to NAO: {payload}")
+            response = requests.post(NAO_BRIDGE_URL, json=payload, timeout=1)
+            print(f"<-- NAO Responded: {response.status_code}")
+        except Exception as e:
+            print(f"Error sending command to NAO: {e}")
+
+    # Start the thread
+    threading.Thread(target=_send).start()
 
 def distance_2d(a, b):
     return math.sqrt((a.x - b.x)**2 + (a.y - b.y)**2)
 
+def is_hand_open(hand_landmarks):
+    
+    finger_tips = [8, 12, 16, 20]  # fingertips
+    finger_pips = [6, 10, 14, 18]  # lower articulations
+    
+    open_fingers = 0
+    
+    for tip, pip in zip(finger_tips, finger_pips):     
+        if hand_landmarks[tip].y < hand_landmarks[pip].y:
+            open_fingers += 1
 
-def is_fist_closed(hand_landmarks):
+    return open_fingers >= 3
 
+
+def get_palm_size(hand_landmarks):
     wrist = hand_landmarks[0]
+    middle_mcp = hand_landmarks[9]
+    return distance_2d(wrist, middle_mcp)
 
-    fingertip_ids = [4, 8, 12, 16, 20]  # varful degetelor
 
-    distances = []
-    for tip_id in fingertip_ids:
-        distances.append(distance_2d(hand_landmarks[tip_id], wrist))
+def is_waving(history, palm_size, hand_landmarks):
+    
+    if len(history) < history.maxlen:
+        return False
 
-    avg_distance = sum(distances) / len(distances)
+    movement_range = max(history) - min(history)
+    if movement_range < palm_size * 0.8:
+        return False
 
-    # prag empiric
-    return avg_distance < 0.12
+    direction_changes = 0
+    prev_diff = 0
+    history_list = list(history)
+    
+    for i in range(1, len(history_list)):
+        diff = history_list[i] - history_list[i-1]
+        if abs(diff) < 0.002: continue
+        
+        if prev_diff * diff < 0:
+            direction_changes += 1
+        prev_diff = diff
+
+    return direction_changes >= 2 and is_hand_open(hand_landmarks)
+
+
+def is_peace_sign(hand_landmarks):
+    index_up = hand_landmarks[8].y < hand_landmarks[6].y
+    middle_up = hand_landmarks[12].y < hand_landmarks[10].y
+
+    ring_down = hand_landmarks[16].y > hand_landmarks[14].y
+    pinky_down = hand_landmarks[20].y > hand_landmarks[18].y
+
+    return index_up and middle_up and ring_down and pinky_down
+
+
+def is_power_pose(pose_landmarks, hand_landmarks):
+    if not pose_landmarks:
+        return False
+
+    lm = pose_landmarks
+    shoulder = lm[solutions.pose.PoseLandmark.RIGHT_SHOULDER]
+    elbow    = lm[solutions.pose.PoseLandmark.RIGHT_ELBOW]
+    wrist_p  = lm[solutions.pose.PoseLandmark.RIGHT_WRIST]
+
+    forearm_len = distance_2d(elbow, wrist_p)
+    arm_len     = distance_2d(shoulder, wrist_p)
+    
+
+    is_flexed = arm_len < forearm_len * 1.3
+    is_raised = wrist_p.y < shoulder.y
+    fist_closed = not is_hand_open(hand_landmarks)
+
+    return is_flexed and is_raised and fist_closed
 
 
 def recognize_gestures(frame, pose_result, hand_result):
-    global LAST_GESTURE
-    gesture = None
+    global LAST_GESTURE, LAST_POSE_TIME, WRIST_HISTORY
+    global DISPLAY_TEXT, DISPLAY_EXPIRY_TIME
+    
+    current_gesture = None
+    current_time = time.time()
 
-
-    # hello
-
-    if hand_result.hand_landmarks:
+    if hand_result and hand_result.hand_landmarks:
         hand = hand_result.hand_landmarks[0]
         wrist = hand[0]
-
+        palm_size = get_palm_size(hand)
         WRIST_HISTORY.append(wrist.x)
 
-        print(f"Wrist closed: {is_fist_closed(hand)}")
+        # Debounce (Wait 1.5s between commands to avoid spamming the robot)
+        if current_time - LAST_POSE_TIME > 5.0:
+            
+            if is_waving(WRIST_HISTORY, palm_size, hand):
+                current_gesture = "WAVE"
+            
+            elif is_peace_sign(hand):
+                current_gesture = "PEACE"
 
-        if len(WRIST_HISTORY) == WRIST_HISTORY.maxlen:
-            movement = max(WRIST_HISTORY) - min(WRIST_HISTORY)
-            if movement > 0.15 and is_fist_closed(hand):
-                gesture = "hello"
+            elif pose_result.pose_landmarks and is_power_pose(pose_result.pose_landmarks[0], hand):
+                current_gesture = "POWER"
 
-    # power - flexare de brat 
+            if current_gesture:
+                LAST_POSE_TIME = current_time       
+                DISPLAY_TEXT = current_gesture      
+                DISPLAY_EXPIRY_TIME = current_time + 5.0 
+                
+                # --- SEND COMMAND TO ROBOT ---
+                print(f"[GESTURE DETECTED] -> {current_gesture}")
+                send_pose_command(current_gesture)
+                
+                LAST_GESTURE = current_gesture
 
-    if pose_result.pose_landmarks and hand_result.hand_landmarks:
-        lm = pose_result.pose_landmarks[0]
+    else:
+        WRIST_HISTORY.clear()
 
-        shoulder = lm[solutions.pose.PoseLandmark.RIGHT_SHOULDER]
-        elbow    = lm[solutions.pose.PoseLandmark.RIGHT_ELBOW]
-        wrist_p  = lm[solutions.pose.PoseLandmark.RIGHT_WRIST]
 
-        # flexare brat
-        forearm_len = distance_2d(elbow, wrist_p)
-        arm_len     = distance_2d(shoulder, wrist_p)
-        is_flexed = arm_len < forearm_len * 1.3
-
-        # mana ridicata
-        is_raised = wrist_p.y < shoulder.y
-
-        # pumn strans
-        hand = hand_result.hand_landmarks[0]
-        fist_closed = is_fist_closed(hand)
-
-        if is_flexed and is_raised and fist_closed:
-            gesture = "power"
-
-    
-
-    # afisare
-    if gesture:
-        # afisare pe ecran
-        cv2.putText(
-            frame,
-            f"Gesture: {gesture}",
-            (50, 100),
-            cv2.FONT_HERSHEY_SIMPLEX,
-            1.2,
-            (0, 0, 255),
-            3
-        )
-
-        # afisare în terminal 
-        if gesture != LAST_GESTURE:
-            print(f"[GESTURE DETECTED] -> {gesture}")
-            LAST_GESTURE = gesture
-
+    # --- 2. DISPLAY ---
+    if current_time < DISPLAY_EXPIRY_TIME:
+        cv2.putText(frame, f"Gesture: {DISPLAY_TEXT}", (50, 100), 
+                    cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 255, 0), 3)
 
 
 
@@ -369,7 +430,7 @@ def receive_frame(conn):
        
 
 def main():
-    camera_capture("laptop")
+    camera_capture("NAO")
         
 
 
