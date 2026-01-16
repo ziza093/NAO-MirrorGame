@@ -97,11 +97,11 @@ def is_waving(history, palm_size, hand_landmarks):
 def is_peace_sign(hand_landmarks):
     index_up = hand_landmarks[8].y < hand_landmarks[6].y
     middle_up = hand_landmarks[12].y < hand_landmarks[10].y
-
+    thumb_down = hand_landmarks[4].x > hand_landmarks[2].x
     ring_down = hand_landmarks[16].y > hand_landmarks[14].y
     pinky_down = hand_landmarks[20].y > hand_landmarks[18].y
 
-    return index_up and middle_up and ring_down and pinky_down
+    return index_up and middle_up and ring_down and pinky_down and thumb_down
 
 
 def is_power_pose(pose_landmarks, hand_landmarks):
@@ -430,7 +430,7 @@ def receive_frame(conn):
        
 
 def main():
-    camera_capture("NAO")
+    camera_capture("laptop")
         
 
 
